@@ -15,7 +15,7 @@ export default function Home() {
     if (isConnected) {
       fetchStatus();
     }
-  }, [isConnected, fetchStatus]);
+  }, [isConnected]);
 
   return (
     <main className={styles.main}>
