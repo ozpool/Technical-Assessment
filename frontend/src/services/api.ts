@@ -53,11 +53,12 @@ export const vaultService = {
   },
 
   // Estimate gas for deposit
-  estimateDeposit: async (tokenAddress: string, amount: string) => {
+  estimateDeposit: async (tokenAddress: string, amount: string, from: string) => {
     try {
       const response = await api.post('/api/vault/estimate-deposit', {
         tokenAddress,
         amount,
+        from,
       });
       return { success: true, data: response.data };
     } catch (error: any) {
@@ -69,11 +70,12 @@ export const vaultService = {
   },
 
   // Estimate gas for withdraw
-  estimateWithdraw: async (tokenAddress: string, amount: string) => {
+  estimateWithdraw: async (tokenAddress: string, amount: string, from: string) => {
     try {
       const response = await api.post('/api/vault/estimate-withdraw', {
         tokenAddress,
         amount,
+        from,
       });
       return { success: true, data: response.data };
     } catch (error: any) {
