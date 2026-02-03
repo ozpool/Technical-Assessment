@@ -1,19 +1,8 @@
 import { ethers } from 'ethers';
+import dotenv from 'dotenv';
+dotenv.config();
 
-// TODO: Update with your deployed contract ABI
-// You can get this from artifacts/TokenVault.sol/TokenVault.json after compilation
-const CONTRACT_ABI = [
-  // Basic ERC20 functions
-  'function balanceOf(address, address) external view returns (uint256)',
-  'function totalDeposits(address) external view returns (uint256)',
-  'function paused() external view returns (bool)',
-  // Vault functions
-  'function deposit(address, uint256) external',
-  'function withdraw(address, uint256) external',
-  // Events
-  'event Deposit(address indexed user, address indexed token, uint256 amount)',
-  'event Withdraw(address indexed user, address indexed token, uint256 amount)',
-];
+import { CONTRACT_ABI } from './contract.js';
 
 let provider = null;
 let contract = null;
