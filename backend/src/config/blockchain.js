@@ -17,7 +17,7 @@ function getProvider() {
 
 function getContract() {
   const contractAddress = process.env.CONTRACT_ADDRESS;
-  
+
   if (!contractAddress) {
     console.warn('CONTRACT_ADDRESS not set in environment variables');
     return null;

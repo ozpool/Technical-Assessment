@@ -9,7 +9,7 @@ export const getBalance = async (req, res) => {
   try {
     const { userAddress, tokenAddress } = req.params;
     const result = await vaultService.getBalance(userAddress, tokenAddress);
-    
+
     if (result.success) {
       res.json({
         success: true,
@@ -33,7 +33,7 @@ export const getTotalDeposits = async (req, res) => {
   try {
     const { tokenAddress } = req.params;
     const result = await vaultService.getTotalDeposits(tokenAddress);
-    
+
     if (result.success) {
       res.json({
         success: true,
@@ -56,7 +56,7 @@ export const getTotalDeposits = async (req, res) => {
 export const getStatus = async (req, res) => {
   try {
     const result = await vaultService.getStatus();
-    
+
     if (result.success) {
       res.json({
         success: true,
@@ -78,7 +78,7 @@ export const getStatus = async (req, res) => {
 
 export const estimateDeposit = async (req, res) => {
   try {
-    const { tokenAddress, amount, from} = req.body;
+    const { tokenAddress, amount, from } = req.body;
     if (!tokenAddress || !amount || !from) {
       res.status(400).json({
         success: false,
@@ -88,7 +88,7 @@ export const estimateDeposit = async (req, res) => {
     }
 
     const result = await vaultService.estimateDeposit(tokenAddress, amount, from);
-    
+
     if (result.success) {
       res.json({
         success: true,
@@ -125,7 +125,7 @@ syncStatsServiceConfig().catch(err => {
 export const estimateWithdraw = async (req, res) => {
   try {
     const { tokenAddress, amount, from } = req.body;
-    
+
     if (!tokenAddress || !amount || !from) {
       res.status(400).json({
         success: false,
@@ -135,7 +135,7 @@ export const estimateWithdraw = async (req, res) => {
     }
 
     const result = await vaultService.estimateWithdraw(tokenAddress, amount, from);
-    
+
     if (result.success) {
       res.json({
         success: true,

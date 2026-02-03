@@ -3,7 +3,7 @@
 import React, { createContext, useState, useContext } from 'react';
 import { ethers } from 'ethers';
 import { vaultService } from '@/services/api';
-import { CONTRACT_ABI as VAULT_ABI} from '../../../backend/src/config/contract';
+import { CONTRACT_ABI as VAULT_ABI } from '../../../backend/src/config/contract';
 
 interface VaultContextType {
   balance: any;

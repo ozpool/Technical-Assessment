@@ -154,7 +154,7 @@ contract TokenVault is Ownable, Pausable, ReentrancyGuard {
         if (amount == 0) revert InvalidAmount();
 
         uint256 balance = IERC20(token).balanceOf(address(this));
-        if(balance < amount) revert InsufficientBalance();
+        if (balance < amount) revert InsufficientBalance();
 
         IERC20(token).safeTransfer(to, amount);
 

@@ -27,10 +27,10 @@ async function main() {
   console.log("\n========================================");
   console.log("Verifying deployment...");
   console.log("========================================");
-  
+
   const owner = await tokenVault.owner();
   const isPaused = await tokenVault.paused();
-  
+
   console.log("Contract owner:", owner);
   console.log("Is paused:", isPaused);
   console.log("Deployment successful:", owner === deployer.address);

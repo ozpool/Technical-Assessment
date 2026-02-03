@@ -45,3 +45,6 @@ frontend/.env.local
 frontend/.env*.local
 frontend/out/
 frontend/build
+
+# git
+.gitkeep
