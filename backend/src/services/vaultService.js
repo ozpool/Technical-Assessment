@@ -70,7 +70,7 @@ class VaultService {
         };
       }
 
-      const total = await this.contract.totalDeposits(tokenAddress);
+      const total = await this.contract.getTotalDeposits(tokenAddress);
       const totalFormatted = ethers.formatEther(total);
 
       return {
@@ -123,7 +123,7 @@ class VaultService {
     }
   }
 
-  async estimateDeposit(tokenAddress, amount) {
+  async estimateDeposit(tokenAddress, amount, from) {
     try {
       if (!this.contract) {
         return {
@@ -140,7 +140,7 @@ class VaultService {
       }
 
       const amountWei = ethers.parseEther(amount);
-      const gasEstimate = await this.contract.estimateGasDeposit(tokenAddress, amountWei);
+      const gasEstimate = await this.contract.deposit.estimateGas(tokenAddress, amountWei, {from: from});
 
       return {
         success: true,
@@ -148,6 +148,7 @@ class VaultService {
           tokenAddress,
           amount,
           gasEstimate: gasEstimate.toString(),
+          gasEstimateFormatted: ethers.formatUnits(gasEstimate, 'gwei') + ' Gwei',
         },
       };
     } catch (error) {
@@ -158,7 +159,7 @@ class VaultService {
     }
   }
 
-  async estimateWithdraw(tokenAddress, amount) {
+  async estimateWithdraw(tokenAddress, amount, from) {
     try {
       if (!this.contract) {
         return {
@@ -175,7 +176,7 @@ class VaultService {
       }
 
       const amountWei = ethers.parseEther(amount);
-      const gasEstimate = await this.contract.estimateGasWithdraw(tokenAddress, amountWei);
+      const gasEstimate = await this.contract.withdraw.estimateGas(tokenAddress, amountWei, {from: from});
 
       return {
         success: true,
@@ -183,6 +184,7 @@ class VaultService {
           tokenAddress,
           amount,
           gasEstimate: gasEstimate.toString(),
+          gasEstimateFormatted: ethers.formatUnits(gasEstimate, 'gwei') + ' Gwei',
         },
       };
     } catch (error) {
