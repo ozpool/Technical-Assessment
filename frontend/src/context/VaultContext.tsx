@@ -1,7 +1,9 @@
 'use client';
 
 import React, { createContext, useState, useContext } from 'react';
+import { ethers } from 'ethers';
 import { vaultService } from '@/services/api';
+import { CONTRACT_ABI as VAULT_ABI} from '../../../backend/src/config/contract';
 
 interface VaultContextType {
   balance: any;
@@ -12,8 +14,10 @@ interface VaultContextType {
   fetchBalance: (userAddress: string, tokenAddress: string) => Promise<void>;
   fetchTotalDeposits: (tokenAddress: string) => Promise<void>;
   fetchStatus: () => Promise<void>;
-  estimateDeposit: (tokenAddress: string, amount: string) => Promise<any>;
-  estimateWithdraw: (tokenAddress: string, amount: string) => Promise<any>;
+  estimateDeposit: (tokenAddress: string, amount: string, from: string) => Promise<any>;
+  estimateWithdraw: (tokenAddress: string, amount: string, from: string) => Promise<any>;
+  deposit: (tokenAddress: string, amount: string) => Promise<any>;
+  withdraw: (tokenAddress: string, amount: string) => Promise<any>;
 }
 
 const VaultContext = createContext<VaultContextType | undefined>(undefined);
@@ -33,15 +37,17 @@ export const VaultProvider = ({ children }: { children: React.ReactNode }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const VAULT_ADDRESS = process.env.NEXT_PUBLIC_CONTRACT_ADDRESS || '';
+
   const fetchBalance = async (userAddress: string, tokenAddress: string) => {
     setLoading(true);
     setError(null);
     try {
       const result = await vaultService.getBalance(userAddress, tokenAddress);
-      if (result.success) {
-        setBalance(result.data);
+      if (result.data.success) {
+        setBalance(result.data.data);
       } else {
-        setError(result.error);
+        setError(result.data.error);
       }
     } catch (err: any) {
       setError(err.message);
@@ -55,10 +61,10 @@ export const VaultProvider = ({ children }: { children: React.ReactNode }) => {
     setError(null);
     try {
       const result = await vaultService.getTotalDeposits(tokenAddress);
-      if (result.success) {
-        setTotalDeposits(result.data);
+      if (result.data.success) {
+        setTotalDeposits(result.data.data);
       } else {
-        setError(result.error);
+        setError(result.data.error);
       }
     } catch (err: any) {
       setError(err.message);
@@ -79,16 +85,18 @@ export const VaultProvider = ({ children }: { children: React.ReactNode }) => {
       }
     } catch (err: any) {
       setError(err.message);
+
     } finally {
       setLoading(false);
     }
   };
 
-  const estimateDeposit = async (tokenAddress: string, amount: string) => {
+  const estimateDeposit = async (tokenAddress: string, amount: string, address: string) => {
     setLoading(true);
     setError(null);
     try {
-      const result = await vaultService.estimateDeposit(tokenAddress, amount);
+      const result = await vaultService.estimateDeposit(tokenAddress, amount, address);
+      console.log("estimateDeposit result:", result);
       if (result.success) {
         return result.data;
       } else {
@@ -103,11 +111,11 @@ export const VaultProvider = ({ children }: { children: React.ReactNode }) => {
     }
   };
 
-  const estimateWithdraw = async (tokenAddress: string, amount: string) => {
+  const estimateWithdraw = async (tokenAddress: string, amount: string, address: string) => {
     setLoading(true);
     setError(null);
     try {
-      const result = await vaultService.estimateWithdraw(tokenAddress, amount);
+      const result = await vaultService.estimateWithdraw(tokenAddress, amount, address);
       if (result.success) {
         return result.data;
       } else {
@@ -117,6 +125,92 @@ export const VaultProvider = ({ children }: { children: React.ReactNode }) => {
     } catch (err: any) {
       setError(err.message);
       return null;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  /**
+   * Execute deposit transaction
+   */
+  const deposit = async (tokenAddress: string, amount: string) => {
+    setLoading(true);
+    setError(null);
+    try {
+      if (!VAULT_ADDRESS) {
+        throw new Error('Vault address not configured');
+      }
+
+      // Get signer from window.ethereum
+      if (typeof window === 'undefined' || !(window as any).ethereum) {
+        throw new Error('MetaMask is not installed');
+      }
+
+      const provider = new ethers.BrowserProvider((window as any).ethereum);
+      const signer = await provider.getSigner();
+
+      // Create contract instance
+      const vaultContract = new ethers.Contract(VAULT_ADDRESS, VAULT_ABI, signer);
+
+      // Parse amount to wei
+      const amountInWei = ethers.parseEther(amount);
+
+      // Execute deposit transaction
+      const tx = await vaultContract.deposit(tokenAddress, amountInWei);
+      console.log('Deposit transaction sent:', tx.hash);
+
+      // Wait for confirmation
+      const receipt = await tx.wait();
+      console.log('Deposit confirmed in block:', receipt.blockNumber);
+
+      return { hash: tx.hash, receipt };
+    } catch (err: any) {
+      console.error('Deposit failed:', err);
+      setError(err.message);
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  /**
+   * Execute withdraw transaction
+   */
+  const withdraw = async (tokenAddress: string, amount: string) => {
+    setLoading(true);
+    setError(null);
+    try {
+      if (!VAULT_ADDRESS) {
+        throw new Error('Vault address not configured');
+      }
+
+      // Get signer from window.ethereum
+      if (typeof window === 'undefined' || !(window as any).ethereum) {
+        throw new Error('MetaMask is not installed');
+      }
+
+      const provider = new ethers.BrowserProvider((window as any).ethereum);
+      const signer = await provider.getSigner();
+
+      // Create contract instance
+      const vaultContract = new ethers.Contract(VAULT_ADDRESS, VAULT_ABI, signer);
+
+      // Parse amount to wei
+      const amountInWei = ethers.parseEther(amount);
+
+      // Execute withdraw transaction
+      const tx = await vaultContract.withdraw(tokenAddress, amountInWei);
+      console.log('Withdraw transaction sent:', tx.hash);
+
+      // Wait for confirmation
+      const receipt = await tx.wait();
+      console.log('Withdraw confirmed in block:', receipt.blockNumber);
+
+      return { hash: tx.hash, receipt };
+    } catch (err: any) {
+      console.error('Withdraw failed:', err);
+      setError(err.message);
+      throw err;
     } finally {
       setLoading(false);
     }
@@ -133,6 +227,8 @@ export const VaultProvider = ({ children }: { children: React.ReactNode }) => {
     fetchStatus,
     estimateDeposit,
     estimateWithdraw,
+    deposit,
+    withdraw,
   };
 
   return (

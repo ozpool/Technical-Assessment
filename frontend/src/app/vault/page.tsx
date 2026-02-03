@@ -4,7 +4,15 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useWallet } from '@/context/WalletContext';
 import { useVault } from '@/context/VaultContext';
+import { ethers } from 'ethers';
 import styles from './page.module.css';
+
+// ERC20 ABI for token operations
+const ERC20_ABI = [
+  'function approve(address spender, uint256 amount) external returns (bool)',
+  'function allowance(address owner, address spender) external view returns (uint256)',
+  'function balanceOf(address account) external view returns (uint256)',
+];
 
 export default function VaultPage() {
   const router = useRouter();
@@ -20,11 +28,26 @@ export default function VaultPage() {
     fetchStatus,
     estimateDeposit,
     estimateWithdraw,
+    deposit,
+    withdraw,
   } = useVault();
 
   const [tokenAddress, setTokenAddress] = useState('');
   const [amount, setAmount] = useState('');
   const [operation, setOperation] = useState<'deposit' | 'withdraw'>('deposit');
+  const [txHash, setTxHash] = useState<string>('');
+  const [txStatus, setTxStatus] = useState<
+    'idle' | 'approving' | 'executing' | 'success' | 'error'
+  >('idle');
+  const [txError, setTxError] = useState<string>('');
+
+  const VAULT_ADDRESS = process.env.NEXT_PUBLIC_CONTRACT_ADDRESS || '';
+
+  const resetTxState = () => {
+    setTxStatus('idle');
+    setTxError('');
+    setTxHash('');
+  };
 
   useEffect(() => {
     if (!isConnected) {
@@ -32,7 +55,7 @@ export default function VaultPage() {
       return;
     }
     fetchStatus();
-  }, [isConnected, router, fetchStatus]);
+  }, [isConnected, router]);
 
   const handleFetchBalance = async () => {
     if (!address || !tokenAddress) {
@@ -51,30 +74,174 @@ export default function VaultPage() {
   };
 
   const handleEstimateGas = async () => {
-    if (!tokenAddress || !amount) {
-      alert('Please enter token address and amount');
+    resetTxState();
+
+    if (!tokenAddress || !amount || !address) {
+      alert('Please enter token address, amount, and connect wallet');
       return;
     }
 
+    const from = address;
     try {
       let result;
       if (operation === 'deposit') {
-        result = await estimateDeposit(tokenAddress, amount);
+        result = await estimateDeposit(tokenAddress, amount, from);
       } else {
-        result = await estimateWithdraw(tokenAddress, amount);
+        result = await estimateWithdraw(tokenAddress, amount, from);
       }
 
       if (result) {
-        alert(`Estimated gas: ${result.gasEstimate || 'N/A'}`);
+        alert(`Estimated gas: ${result.data.gasEstimate || 'N/A'}`);
       }
     } catch (error: any) {
       alert(`Failed to estimate gas: ${error.message}`);
     }
   };
 
-  const handleExecuteTransaction = () => {
-    // TODO: Implement actual transaction execution
-    alert('Transaction execution needs to be implemented using wallet SDK');
+  const handleApproval = async (
+    tokenAddress: string,
+    vaultAddress: string,
+    amount: string
+  ): Promise<boolean> => {
+    if (typeof window === 'undefined' || !(window as any).ethereum) {
+      throw new Error('MetaMask is not installed');
+    }
+
+    try {
+      const provider = new ethers.BrowserProvider((window as any).ethereum);
+      const signer = await provider.getSigner();
+      const tokenContract = new ethers.Contract(tokenAddress, ERC20_ABI, signer);
+
+      const amountInWei = ethers.parseEther(amount);
+
+      const currentAllowance = await tokenContract.allowance(
+        address,
+        vaultAddress
+      );
+
+      if (currentAllowance >= amountInWei) {
+        return true;
+      }
+
+      setTxStatus('approving');
+
+      const approveTx = await tokenContract.approve(
+        vaultAddress,
+        amountInWei
+      );
+
+      await approveTx.wait();
+
+      return true;
+    } catch (error: any) {
+      throw new Error(`Approval failed: ${error.message || 'Unknown error'}`);
+    }
+  };
+
+  const handleDeposit = async () => {
+    if (!address) return;
+
+    try {
+      if (!VAULT_ADDRESS) {
+        throw new Error('Vault address not configured');
+      }
+
+      const approvalSuccess = await handleApproval(
+        tokenAddress,
+        VAULT_ADDRESS,
+        amount
+      );
+
+      if (!approvalSuccess) {
+        throw new Error('Token approval failed');
+      }
+
+      setTxStatus('executing');
+
+      const result = await deposit(tokenAddress, amount);
+
+      if (result?.hash) {
+        setTxHash(result.hash);
+        setTxStatus('success');
+
+        await fetchBalance(address, tokenAddress);
+        await fetchTotalDeposits(tokenAddress);
+
+        setAmount('');
+
+        alert(`Deposit successful!\nTransaction: ${result.hash}`);
+      }
+    } catch (error: any) {
+      throw error;
+    }
+  };
+
+  const handleWithdraw = async () => {
+    if (!address) return;
+
+    try {
+      setTxStatus('executing');
+
+      const amountInWei = ethers.parseEther(amount);
+      const currentBalance = balance?.balance || '0';
+
+      if (BigInt(currentBalance) < amountInWei) {
+        throw new Error('Insufficient balance in vault');
+      }
+
+      const result = await withdraw(tokenAddress, amount);
+
+      if (result?.hash) {
+        setTxHash(result.hash);
+        setTxStatus('success');
+
+        await fetchBalance(address, tokenAddress);
+        await fetchTotalDeposits(tokenAddress);
+
+        setAmount('');
+
+        alert(`Withdrawal successful!\nTransaction: ${result.hash}`);
+      }
+    } catch (error: any) {
+      throw error;
+    }
+  };
+
+  const handleExecuteTransaction = async () => {
+    resetTxState();
+
+    if (!tokenAddress || !amount) {
+      alert('Please enter token address and amount');
+      return;
+    }
+
+    if (!isConnected || !address) {
+      alert('Please connect your wallet');
+      return;
+    }
+
+    if (parseFloat(amount) <= 0) {
+      alert('Amount must be greater than 0');
+      return;
+    }
+
+    if (status?.paused) {
+      alert('Vault is currently paused.');
+      return;
+    }
+
+    try {
+      if (operation === 'deposit') {
+        await handleDeposit();
+      } else {
+        await handleWithdraw();
+      }
+    } catch (error: any) {
+      setTxStatus('error');
+      setTxError(error.message || 'Transaction failed');
+
+      alert(`Transaction failed:\n${error.message || 'Unknown error'}`);
+    }
   };
 
   if (!isConnected) {
@@ -107,7 +274,10 @@ export default function VaultPage() {
             type="text"
             placeholder="Token Address (0x...)"
             value={tokenAddress}
-            onChange={(e) => setTokenAddress(e.target.value)}
+            onChange={(e) => { 
+              resetTxState();
+              setTokenAddress(e.target.value);
+            }}
           />
           <div className={styles.buttonRow}>
             <button
@@ -149,14 +319,25 @@ export default function VaultPage() {
           <h2 className={styles.sectionTitle}>Vault Operations</h2>
           <div className={styles.tabContainer}>
             <button
-              className={`${styles.tab} ${operation === 'deposit' ? styles.tabActive : ''}`}
-              onClick={() => setOperation('deposit')}
+              className={`${styles.tab} ${
+                operation === 'deposit' ? styles.tabActive : ''
+              }`}
+              onClick={() => {
+                resetTxState();
+                setOperation('deposit');
+              }}
             >
               Deposit
             </button>
+
             <button
-              className={`${styles.tab} ${operation === 'withdraw' ? styles.tabActive : ''}`}
-              onClick={() => setOperation('withdraw')}
+              className={`${styles.tab} ${
+                operation === 'withdraw' ? styles.tabActive : ''
+              }`}
+              onClick={() => {
+                resetTxState();
+                setOperation('withdraw');
+              }}
             >
               Withdraw
             </button>
@@ -167,7 +348,10 @@ export default function VaultPage() {
             type="text"
             placeholder="Amount"
             value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            onChange={(e) => {
+              resetTxState(); 
+              setAmount(e.target.value);
+            }}
           />
 
           <div className={styles.buttonRow}>
@@ -178,15 +362,53 @@ export default function VaultPage() {
             >
               Estimate Gas
             </button>
+
             <button
               className={styles.primaryButton}
               onClick={handleExecuteTransaction}
-              disabled={loading}
+              disabled={loading || txStatus === 'approving' || txStatus === 'executing'}
             >
-              {operation === 'deposit' ? 'Deposit' : 'Withdraw'}
+              {txStatus === 'approving' && 'Approving...'}
+              {txStatus === 'executing' && 'Executing...'}
+              {txStatus !== 'approving' && txStatus !== 'executing' && (
+                operation === 'deposit' ? 'Deposit' : 'Withdraw'
+              )}
             </button>
           </div>
         </div>
+
+        {/* Transaction Status */}
+        {txStatus !== 'idle' && (
+          <div className={styles.infoSection}>
+            <p className={styles.label}>Transaction Status:</p>
+            <p className={`${styles.value} ${
+              txStatus === 'success' ? styles.success : 
+              txStatus === 'error' ? styles.error : ''
+            }`}>
+              {txStatus === 'approving' && 'Approving tokens...'}
+              {txStatus === 'executing' && 'Executing transaction...'}
+              {txStatus === 'success' && 'Transaction successful!'}
+              {txStatus === 'error' && `${txError}`}
+            </p>
+          </div>
+        )}
+
+        {/* Transaction Hash */}
+        {txHash && (
+          <div className={styles.infoSection}>
+            <p className={styles.label}>Transaction Hash:</p>
+            <p className={styles.value}>
+            <a
+              href={`https://sepolia.etherscan.io/tx/${txHash}`}
+              target="_blank"
+                rel="noopener noreferrer"
+                style={{ color: '#0070f3', textDecoration: 'underline' }}
+            >
+              {txHash.slice(0, 10)}...{txHash.slice(-8)}
+            </a>
+            </p>
+          </div>
+        )}
 
         {loading && (
           <div className={styles.loadingContainer}>
