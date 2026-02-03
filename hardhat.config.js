@@ -1,9 +1,11 @@
 require("@nomicfoundation/hardhat-toolbox");
+require("@nomicfoundation/hardhat-verify");
+require("dotenv").config();
 
 /** @type import('hardhat/config').HardhatUserConfig */
 module.exports = {
   solidity: {
-    version: "0.8.20",
+    version: "0.8.30",
     settings: {
       optimizer: {
         enabled: true,
@@ -15,11 +17,13 @@ module.exports = {
     hardhat: {
       chainId: 1337,
     },
-    // You can add testnet configurations here
-    // sepolia: {
-    //   url: process.env.SEPOLIA_URL || "",
-    //   accounts: process.env.PRIVATE_KEY ? [process.env.PRIVATE_KEY] : [],
-    // },
+    sepolia: {
+      url: process.env.SEPOLIA_URL || "",
+      accounts: process.env.PRIVATE_KEY ? [process.env.PRIVATE_KEY] : [],
+    },
+  },
+  etherscan: {
+    apiKey: process.env.ETHERSCAN_API_KEY || ""
   },
   paths: {
     sources: "./contracts",
